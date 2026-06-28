@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Portal — Feature Flags</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f0f4ff; color: #1a1a2e; min-height: 100vh; }
+
+    header {
+      background: #2c3e7a; color: #fff; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 600; }
+    #user-info { font-size: .85rem; opacity: .8; }
+    #logout-btn {
+      background: #e74c3c; color: #fff; border: none; padding: 6px 14px;
+      border-radius: 4px; cursor: pointer; font-size: .85rem;
+    }
+
+    .container { max-width: 780px; margin: 40px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 8px; padding: 28px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 24px;
+    }
+    .card h2 { font-size: 1rem; margin-bottom: 18px; color: #555; text-transform: uppercase; letter-spacing: .05em; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+    .tab-btn {
+      padding: 8px 20px; border: 1px solid #d1d5db; background: #f9fafb;
+      border-radius: 5px; cursor: pointer; font-size: .9rem;
+    }
+    .tab-btn.active { background: #2c3e7a; color: #fff; border-color: #2c3e7a; }
+
+    label { display: block; font-size: .85rem; font-weight: 500; margin-bottom: 4px; }
+    input[type="text"], input[type="email"], input[type="password"], select {
+      width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 5px;
+      font-size: .95rem; margin-bottom: 14px;
+    }
+    input:focus, select:focus { outline: none; border-color: #2c3e7a; }
+
+    button[type="submit"], .btn {
+      background: #2c3e7a; color: #fff; border: none; padding: 10px 20px;
+      border-radius: 5px; cursor: pointer; font-size: .9rem; width: 100%;
+    }
+    button[type="submit"]:hover { background: #1a2a5e; }
+
+    .error { color: #e74c3c; font-size: .85rem; margin-bottom: 10px; }
+    .success { color: #27ae60; font-size: .85rem; margin-bottom: 10px; }
+
+    .flag-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-bottom: 1px solid #f0f0f0;
+    }
+    .flag-row:last-child { border-bottom: none; }
+    .flag-key { font-family: monospace; font-size: .95rem; }
+    .badge {
+      display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: .78rem; font-weight: 600;
+    }
+    .badge.on { background: #d4edda; color: #155724; }
+    .badge.off { background: #f8d7da; color: #721c24; }
+
+    .flag-actions { display: flex; gap: 8px; }
+    .toggle-btn, .delete-btn {
+      padding: 5px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: .8rem;
+    }
+    .toggle-btn { background: #2c3e7a; color: #fff; }
+    .toggle-btn:hover { background: #1a2a5e; }
+    .delete-btn { background: #e74c3c; color: #fff; }
+    .delete-btn:hover { background: #c0392b; }
+
+    .create-row { display: flex; gap: 8px; margin-top: 12px; }
+    .create-row input { flex: 1; margin-bottom: 0; }
+    .create-row button { width: auto; white-space: nowrap; }
+
+    .empty { color: #999; font-size: .9rem; text-align: center; padding: 20px 0; }
+
+    #auth-section, #dashboard-section { display: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Admin Portal</h1>
+  <div style="display:flex;align-items:center;gap:16px">
+    <span id="user-info"></span>
+    <button id="logout-btn" style="display:none" onclick="logout()">Logout</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- AUTH -->
+  <div id="auth-section" class="card">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('login')">Login</button>
+      <button class="tab-btn" onclick="switchTab('signup')">Sign Up</button>
+    </div>
+
+    <!-- Login form -->
+    <div id="tab-login">
+      <h2>Login</h2>
+      <div id="login-error" class="error"></div>
+      <form id="login-form">
+        <label>Email</label>
+        <input type="email" id="login-email" required />
+        <label>Password</label>
+        <input type="password" id="login-password" required />
+        <button type="submit">Login</button>
+      </form>
+    </div>
+
+    <!-- Signup form -->
+    <div id="tab-signup" style="display:none">
+      <h2>Sign Up</h2>
+      <div id="signup-error" class="error"></div>
+      <form id="signup-form">
+        <label>Email</label>
+        <input type="email" id="signup-email" required />
+        <label>Password</label>
+        <input type="password" id="signup-password" required />
+        <label>Organization</label>
+        <select id="signup-org" required>
+          <option value="">— select an organization —</option>
+        </select>
+        <button type="submit">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard-section">
+    <div class="card">
+      <h2>Feature Flags</h2>
+      <div class="create-row">
+        <input type="text" id="new-flag-key" placeholder="feature_key (e.g. dark_mode)" />
+        <button type="button" onclick="createFlag()">+ Add Flag</button>
+      </div>
+      <div id="create-flag-error" class="error" style="margin-top:8px"></div>
+      <div id="flags-list" style="margin-top:16px"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const API = 'http://localhost:3000';
+  let token = null;
+
+  function init() {
+    const saved = sessionStorage.getItem('admin_token');
+    if (saved) {
+      token = saved;
+      showDashboard();
+    } else {
+      document.getElementById('auth-section').style.display = 'block';
+      loadOrgsForSignup();
+    }
+  }
+
+  function switchTab(tab) {
+    document.getElementById('tab-login').style.display = tab === 'login' ? 'block' : 'none';
+    document.getElementById('tab-signup').style.display = tab === 'signup' ? 'block' : 'none';
+    document.querySelectorAll('.tab-btn').forEach((b, i) => {
+      b.classList.toggle('active', (i === 0 && tab === 'login') || (i === 1 && tab === 'signup'));
+    });
+  }
+
+  async function loadOrgsForSignup() {
+    const sel = document.getElementById('signup-org');
+    try {
+      const res = await fetch(`${API}/api/orgs`);
+      const orgs = await res.json();
+      orgs.forEach(o => {
+        const opt = document.createElement('option');
+        opt.value = o.id;
+        opt.textContent = o.name;
+        sel.appendChild(opt);
+      });
+    } catch {}
+  }
+
+  function parseJwt(t) {
+    try { return JSON.parse(atob(t.split('.')[1])); } catch { return {}; }
+  }
+
+  function showDashboard() {
+    document.getElementById('auth-section').style.display = 'none';
+    document.getElementById('dashboard-section').style.display = 'block';
+    document.getElementById('logout-btn').style.display = 'block';
+    const payload = parseJwt(token);
+    document.getElementById('user-info').textContent = payload.email || '';
+    loadFlags();
+  }
+
+  function logout() {
+    sessionStorage.removeItem('admin_token');
+    token = null;
+    document.getElementById('dashboard-section').style.display = 'none';
+    document.getElementById('logout-btn').style.display = 'none';
+    document.getElementById('user-info').textContent = '';
+    document.getElementById('auth-section').style.display = 'block';
+  }
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    document.getElementById('login-error').textContent = '';
+    try {
+      const res = await fetch(`${API}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('login-email').value,
+          password: document.getElementById('login-password').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      token = data.token;
+      sessionStorage.setItem('admin_token', token);
+      showDashboard();
+    } catch (err) {
+      document.getElementById('login-error').textContent = err.message;
+    }
+  });
+
+  document.getElementById('signup-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    document.getElementById('signup-error').textContent = '';
+    try {
+      const res = await fetch(`${API}/api/admin/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('signup-email').value,
+          password: document.getElementById('signup-password').value,
+          org_id: document.getElementById('signup-org').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      token = data.token;
+      sessionStorage.setItem('admin_token', token);
+      showDashboard();
+    } catch (err) {
+      document.getElementById('signup-error').textContent = err.message;
+    }
+  });
+
+  async function loadFlags() {
+    const container = document.getElementById('flags-list');
+    try {
+      const res = await fetch(`${API}/api/admin/flags`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const flags = await res.json();
+      if (!flags.length) {
+        container.innerHTML = '<p class="empty">No feature flags yet. Create one above.</p>';
+        return;
+      }
+      container.innerHTML = flags.map(f => `
+        <div class="flag-row" id="flag-${f.id}">
+          <span class="flag-key">${escHtml(f.feature_key)}</span>
+          <span class="badge ${f.enabled ? 'on' : 'off'}">${f.enabled ? 'ENABLED' : 'DISABLED'}</span>
+          <div class="flag-actions">
+            <button class="toggle-btn" onclick="toggleFlag(${f.id}, ${f.enabled})">
+              ${f.enabled ? 'Disable' : 'Enable'}
+            </button>
+            <button class="delete-btn" onclick="deleteFlag(${f.id})">Delete</button>
+          </div>
+        </div>`).join('');
+    } catch {
+      container.innerHTML = '<p class="error">Failed to load flags.</p>';
+    }
+  }
+
+  async function createFlag() {
+    const key = document.getElementById('new-flag-key').value.trim();
+    document.getElementById('create-flag-error').textContent = '';
+    if (!key) return;
+    try {
+      const res = await fetch(`${API}/api/admin/flags`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ feature_key: key }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      document.getElementById('new-flag-key').value = '';
+      loadFlags();
+    } catch (err) {
+      document.getElementById('create-flag-error').textContent = err.message;
+    }
+  }
+
+  async function toggleFlag(id, currentEnabled) {
+    try {
+      const res = await fetch(`${API}/api/admin/flags/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ enabled: !currentEnabled }),
+      });
+      if (!res.ok) throw new Error();
+      loadFlags();
+    } catch {
+      alert('Failed to update flag.');
+    }
+  }
+
+  async function deleteFlag(id) {
+    if (!confirm('Delete this feature flag?')) return;
+    try {
+      const res = await fetch(`${API}/api/admin/flags/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error();
+      loadFlags();
+    } catch {
+      alert('Failed to delete flag.');
+    }
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  init();
+</script>
+</body>
+</html>

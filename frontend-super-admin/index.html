@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Admin — Feature Flags</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f4f6f9; color: #1a1a2e; min-height: 100vh; }
+
+    header {
+      background: #1a1a2e; color: #fff; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 600; }
+    #logout-btn {
+      background: #e74c3c; color: #fff; border: none; padding: 6px 14px;
+      border-radius: 4px; cursor: pointer; font-size: 0.85rem;
+    }
+
+    .container { max-width: 700px; margin: 40px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 8px; padding: 28px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 24px;
+    }
+    .card h2 { font-size: 1rem; margin-bottom: 18px; color: #555; text-transform: uppercase; letter-spacing: .05em; }
+
+    label { display: block; font-size: .85rem; font-weight: 500; margin-bottom: 4px; }
+    input[type="text"], input[type="email"], input[type="password"] {
+      width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 5px;
+      font-size: .95rem; margin-bottom: 14px;
+    }
+    input:focus { outline: none; border-color: #1a1a2e; }
+
+    button[type="submit"], .btn {
+      background: #1a1a2e; color: #fff; border: none; padding: 10px 20px;
+      border-radius: 5px; cursor: pointer; font-size: .9rem; width: 100%;
+    }
+    button[type="submit"]:hover, .btn:hover { background: #2d2d50; }
+
+    .error { color: #e74c3c; font-size: .85rem; margin-bottom: 10px; }
+    .success { color: #27ae60; font-size: .85rem; margin-bottom: 10px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th { text-align: left; padding: 8px 10px; border-bottom: 2px solid #e5e7eb; color: #555; font-size: .8rem; text-transform: uppercase; }
+    td { padding: 10px 10px; border-bottom: 1px solid #f0f0f0; }
+    tr:last-child td { border-bottom: none; }
+    .empty { color: #999; font-size: .9rem; text-align: center; padding: 20px 0; }
+
+    #login-section, #dashboard-section { display: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Super Admin Portal</h1>
+  <button id="logout-btn" style="display:none" onclick="logout()">Logout</button>
+</header>
+
+<div class="container">
+
+  <!-- LOGIN -->
+  <div id="login-section" class="card">
+    <h2>Super Admin Login</h2>
+    <div id="login-error" class="error"></div>
+    <form id="login-form">
+      <label>Email</label>
+      <input type="email" id="email" placeholder="admin@byepo.com" required />
+      <label>Password</label>
+      <input type="password" id="password" placeholder="••••••••" required />
+      <button type="submit">Login</button>
+    </form>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard-section">
+    <div class="card">
+      <h2>Create Organization</h2>
+      <div id="create-error" class="error"></div>
+      <div id="create-success" class="success"></div>
+      <form id="create-org-form">
+        <label>Organization Name</label>
+        <input type="text" id="org-name" placeholder="Acme Corp" required />
+        <button type="submit">Create Organization</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Organizations</h2>
+      <div id="orgs-list"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const API = 'http://localhost:3000';
+  let token = null;
+
+  function init() {
+    const saved = sessionStorage.getItem('sa_token');
+    if (saved) {
+      token = saved;
+      showDashboard();
+    } else {
+      document.getElementById('login-section').style.display = 'block';
+    }
+  }
+
+  function showDashboard() {
+    document.getElementById('login-section').style.display = 'none';
+    document.getElementById('dashboard-section').style.display = 'block';
+    document.getElementById('logout-btn').style.display = 'block';
+    loadOrgs();
+  }
+
+  function logout() {
+    sessionStorage.removeItem('sa_token');
+    token = null;
+    document.getElementById('dashboard-section').style.display = 'none';
+    document.getElementById('logout-btn').style.display = 'none';
+    document.getElementById('login-section').style.display = 'block';
+  }
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    document.getElementById('login-error').textContent = '';
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+
+    try {
+      const res = await fetch(`${API}/api/super-admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      token = data.token;
+      sessionStorage.setItem('sa_token', token);
+      showDashboard();
+    } catch (err) {
+      document.getElementById('login-error').textContent = err.message;
+    }
+  });
+
+  document.getElementById('create-org-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    document.getElementById('create-error').textContent = '';
+    document.getElementById('create-success').textContent = '';
+    const name = document.getElementById('org-name').value;
+
+    try {
+      const res = await fetch(`${API}/api/super-admin/orgs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      document.getElementById('create-success').textContent = `Organization "${data.name}" created.`;
+      document.getElementById('org-name').value = '';
+      loadOrgs();
+    } catch (err) {
+      document.getElementById('create-error').textContent = err.message;
+    }
+  });
+
+  async function loadOrgs() {
+    const container = document.getElementById('orgs-list');
+    try {
+      const res = await fetch(`${API}/api/super-admin/orgs`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const orgs = await res.json();
+      if (!orgs.length) {
+        container.innerHTML = '<p class="empty">No organizations yet.</p>';
+        return;
+      }
+      container.innerHTML = `
+        <table>
+          <thead><tr><th>#</th><th>Name</th><th>Created</th></tr></thead>
+          <tbody>
+            ${orgs.map(o => `
+              <tr>
+                <td>${o.id}</td>
+                <td>${escHtml(o.name)}</td>
+                <td>${new Date(o.created_at).toLocaleDateString()}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+    } catch {
+      container.innerHTML = '<p class="error">Failed to load organizations.</p>';
+    }
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  init();
+</script>
+</body>
+</html>

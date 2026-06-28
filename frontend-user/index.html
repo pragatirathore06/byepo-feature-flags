@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feature Check</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f5f5; color: #222; min-height: 100vh; }
+
+    header {
+      background: #27ae60; color: #fff; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 600; }
+    #logout-btn {
+      background: rgba(0,0,0,.2); color: #fff; border: none; padding: 6px 14px;
+      border-radius: 4px; cursor: pointer; font-size: .85rem;
+    }
+
+    .container { max-width: 500px; margin: 50px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 8px; padding: 28px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 20px;
+    }
+    .card h2 { font-size: 1rem; margin-bottom: 18px; color: #555; text-transform: uppercase; letter-spacing: .05em; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+    .tab-btn {
+      padding: 8px 20px; border: 1px solid #d1d5db; background: #f9fafb;
+      border-radius: 5px; cursor: pointer; font-size: .9rem;
+    }
+    .tab-btn.active { background: #27ae60; color: #fff; border-color: #27ae60; }
+
+    label { display: block; font-size: .85rem; font-weight: 500; margin-bottom: 4px; }
+    input[type="text"], input[type="email"], input[type="password"], select {
+      width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 5px;
+      font-size: .95rem; margin-bottom: 14px;
+    }
+    input:focus, select:focus { outline: none; border-color: #27ae60; }
+
+    button[type="submit"], .btn {
+      background: #27ae60; color: #fff; border: none; padding: 10px 20px;
+      border-radius: 5px; cursor: pointer; font-size: .9rem; width: 100%;
+    }
+    button[type="submit"]:hover { background: #219a52; }
+
+    .error { color: #e74c3c; font-size: .85rem; margin-bottom: 10px; }
+
+    #result-box {
+      display: none; margin-top: 20px; padding: 18px; border-radius: 8px; text-align: center;
+    }
+    #result-box.enabled { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; }
+    #result-box.disabled { background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; }
+    #result-box .result-icon { font-size: 2rem; }
+    #result-box .result-text { font-size: 1rem; font-weight: 600; margin-top: 6px; }
+    #result-box .result-key { font-family: monospace; font-size: .85rem; opacity: .7; margin-top: 4px; }
+
+    #auth-section, #check-section { display: none; }
+    #user-org { font-size: .8rem; opacity: .85; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Feature Check</h1>
+  <div style="display:flex;align-items:center;gap:12px">
+    <span id="user-org"></span>
+    <button id="logout-btn" style="display:none" onclick="logout()">Logout</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- AUTH -->
+  <div id="auth-section" class="card">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('login')">Login</button>
+      <button class="tab-btn" onclick="switchTab('signup')">Sign Up</button>
+    </div>
+
+    <div id="tab-login">
+      <h2>Login</h2>
+      <div id="login-error" class="error"></div>
+      <form id="login-form">
+        <label>Email</label>
+        <input type="email" id="login-email" required />
+        <label>Password</label>
+        <input type="password" id="login-password" required />
+        <button type="submit">Login</button>
+      </form>
+    </div>
+
+    <div id="tab-signup" style="display:none">
+      <h2>Sign Up</h2>
+      <div id="signup-error" class="error"></div>
+      <form id="signup-form">
+        <label>Email</label>
+        <input type="email" id="signup-email" required />
+        <label>Password</label>
+        <input type="password" id="signup-password" required />
+        <label>Organization</label>
+        <select id="signup-org" required>
+          <option value="">— select your organization —</option>
+        </select>
+        <button type="submit">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- FEATURE CHECK -->
+  <div id="check-section" class="card">
+    <h2>Check a Feature</h2>
+    <div id="check-error" class="error"></div>
+    <form id="check-form">
+      <label>Feature Key</label>
+      <input type="text" id="feature-key" placeholder="e.g. dark_mode" required />
+      <button type="submit">Check Feature</button>
+    </form>
+    <div id="result-box">
+      <div class="result-icon" id="result-icon"></div>
+      <div class="result-text" id="result-text"></div>
+      <div class="result-key" id="result-key"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const API = 'http://localhost:3000';
+  let token = null;
+
+  function init() {
+    const saved = sessionStorage.getItem('user_token');
+    if (saved) {
+      token = saved;
+      showCheckSection();
+    } else {
+      document.getElementById('auth-section').style.display = 'block';
+      loadOrgsForSignup();
+    }
+  }
+
+  function switchTab(tab) {
+    document.getElementById('tab-login').style.display = tab === 'login' ? 'block' : 'none';
+    document.getElementById('tab-signup').style.display = tab === 'signup' ? 'block' : 'none';
+    document.querySelectorAll('.tab-btn').forEach((b, i) => {
+      b.classList.toggle('active', (i === 0 && tab === 'login') || (i === 1 && tab === 'signup'));
+    });
+  }
+
+  async function loadOrgsForSignup() {
+    const sel = document.getElementById('signup-org');
+    try {
+      const res = await fetch(`${API}/api/orgs`);
+      const orgs = await res.json();
+      orgs.forEach(o => {
+        const opt = document.createElement('option');
+        opt.value = o.id;
+        opt.textContent = o.name;
+        sel.appendChild(opt);
+      });
+    } catch {}
+  }
+
+  function parseJwt(t) {
+    try { return JSON.parse(atob(t.split('.')[1])); } catch { return {}; }
+  }
+
+  function showCheckSection() {
+    document.getElementById('auth-section').style.display = 'none';
+    document.getElementById('check-section').style.display = 'block';
+    document.getElementById('logout-btn').style.display = 'block';
+    const payload = parseJwt(token);
+    document.getElementById('user-org').textContent = payload.email || '';
+  }
+
+  function logout() {
+    sessionStorage.removeItem('user_token');
+    token = null;
+    document.getElementById('check-section').style.display = 'none';
+    document.getElementById('logout-btn').style.display = 'none';
+    document.getElementById('user-org').textContent = '';
+    document.getElementById('result-box').style.display = 'none';
+    document.getElementById('auth-section').style.display = 'block';
+  }
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    document.getElementById('login-error').textContent = '';
+    try {
+      const res = await fetch(`${API}/api/user/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('login-email').value,
+          password: document.getElementById('login-password').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      token = data.token;
+      sessionStorage.setItem('user_token', token);
+      showCheckSection();
+    } catch (err) {
+      document.getElementById('login-error').textContent = err.message;
+    }
+  });
+
+  document.getElementById('signup-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    document.getElementById('signup-error').textContent = '';
+    try {
+      const res = await fetch(`${API}/api/user/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('signup-email').value,
+          password: document.getElementById('signup-password').value,
+          org_id: document.getElementById('signup-org').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      token = data.token;
+      sessionStorage.setItem('user_token', token);
+      showCheckSection();
+    } catch (err) {
+      document.getElementById('signup-error').textContent = err.message;
+    }
+  });
+
+  document.getElementById('check-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    document.getElementById('check-error').textContent = '';
+    const key = document.getElementById('feature-key').value.trim();
+    const box = document.getElementById('result-box');
+    box.style.display = 'none';
+
+    try {
+      const res = await fetch(`${API}/api/user/check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ feature_key: key }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+
+      box.className = data.enabled ? 'enabled' : 'disabled';
+      document.getElementById('result-icon').textContent = data.enabled ? '✅' : '🚫';
+      document.getElementById('result-text').textContent = data.enabled ? 'Feature is ENABLED' : 'Feature is DISABLED';
+      document.getElementById('result-key').textContent = data.feature_key;
+      box.style.display = 'block';
+    } catch (err) {
+      document.getElementById('check-error').textContent = err.message;
+    }
+  });
+
+  init();
+</script>
+</body>
+</html>
