@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET } = require('../config');
 const { authenticate } = require('../middleware/auth');
+const { validateEmail, validatePassword, safeId } = require('../validate');
 const { orgs, users, flags } = require('../db');
 
 const router = express.Router();
@@ -10,10 +11,19 @@ const router = express.Router();
 // POST /api/user/signup
 router.post('/signup', async (req, res) => {
   const { email, password, org_id } = req.body;
-  if (!email || !password || !org_id) {
-    return res.status(400).json({ error: 'Email, password, and org_id are required' });
+
+  if (!validateEmail(email)) {
+    return res.status(400).json({ error: 'A valid email address is required' });
   }
-  const org = await orgs.findOneAsync({ _id: org_id });
+  if (!validatePassword(password)) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  }
+  const orgId = safeId(org_id);
+  if (!orgId) {
+    return res.status(400).json({ error: 'org_id is required' });
+  }
+
+  const org = await orgs.findOneAsync({ _id: orgId });
   if (!org) return res.status(404).json({ error: 'Organization not found' });
 
   const hash = await bcrypt.hash(password, 10);
@@ -22,11 +32,11 @@ router.post('/signup', async (req, res) => {
       email: email.toLowerCase().trim(),
       password_hash: hash,
       role: 'end_user',
-      org_id,
+      org_id: orgId,
       createdAt: new Date().toISOString(),
     });
     const token = jwt.sign(
-      { id: doc._id, email: doc.email, role: 'end_user', org_id },
+      { id: doc._id, email: doc.email, role: 'end_user', org_id: orgId },
       JWT_SECRET,
       { expiresIn: '8h' }
     );
@@ -42,7 +52,7 @@ router.post('/signup', async (req, res) => {
 // POST /api/user/login
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
-  if (!email || !password) {
+  if (!validateEmail(email) || !password) {
     return res.status(400).json({ error: 'Email and password are required' });
   }
   const user = await users.findOneAsync({ email: email.toLowerCase().trim(), role: 'end_user' });
@@ -57,10 +67,10 @@ router.post('/login', async (req, res) => {
   res.json({ token });
 });
 
-// POST /api/user/check — check if a feature is enabled for the logged-in user's org
+// POST /api/user/check
 router.post('/check', authenticate('end_user'), async (req, res) => {
   const { feature_key } = req.body;
-  if (!feature_key || !feature_key.trim()) {
+  if (typeof feature_key !== 'string' || !feature_key.trim()) {
     return res.status(400).json({ error: 'feature_key is required' });
   }
   const key = feature_key.trim().toLowerCase();
